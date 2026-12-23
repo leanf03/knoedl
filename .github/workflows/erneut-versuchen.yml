@@ -1,0 +1,39 @@
+# Hat GitHub keinen freien Mac, versucht dieser Ablauf den iPhone-Bau bis zu 5,5 Stunden lang immer wieder.
+# Er hört auf, sobald die IPA fertig ist oder ein echter Baufehler auftritt.
+name: iPhone-Bau erneut versuchen
+on:
+  workflow_run:
+    workflows: [iPhone-App bauen]
+    types: [completed]
+    branches: [main]
+permissions:
+  actions: write
+  contents: read
+concurrency:
+  group: erneut-versuchen
+  cancel-in-progress: false
+jobs:
+  nochmal:
+    if: github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      ERSTER: ${{ github.event.workflow_run.id }}
+    steps:
+      - run: |
+          W=iphone-app.yml; ID=$ERSTER; MACS=(macos-26-intel macos-26 macos-15); N=0; ENDE=$((SECONDS+19800))
+          while [ $SECONDS -lt $ENDE ]; do
+            if [ "$(gh api "repos/$GH_REPO/actions/workflows/$W/runs?head_sha=$SHA&status=success" --jq .total_count)" != 0 ]; then echo "Fertig gebaut."; exit 0; fi
+            if [ "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" != "$SHA" ]; then echo "Es gibt neueren Code, der startet selbst einen Bau."; exit 0; fi
+            S=$(gh api "repos/$GH_REPO/actions/runs/$ID/jobs" --jq '[.jobs[].steps|length]|add')
+            if [ "${S:-0}" != 0 ]; then echo "Echter Baufehler in Lauf $ID, bitte das Log ansehen."; exit 1; fi
+            M=${MACS[$((N%3))]}; N=$((N+1)); echo "Versuch $N auf $M"
+            gh workflow run $W --ref main -f mac=$M; sleep 25
+            ID=$(gh api "repos/$GH_REPO/actions/workflows/$W/runs?event=workflow_dispatch&per_page=1" --jq '.workflow_runs[0].id')
+            until [ "$(gh api "repos/$GH_REPO/actions/runs/$ID" --jq .status)" = completed ]; do sleep 40; done
+            sleep 120
+          done
+          echo "Heute war kein Mac frei."; exit 1
