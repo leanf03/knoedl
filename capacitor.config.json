@@ -1,0 +1,1 @@
+{"appId":"at.leandro.knoedl","appName":"Knödl","webDir":"www","backgroundColor":"#f4f6f7","ios":{"contentInset":"never","scrollEnabled":true},"plugins":{"LocalNotifications":{"presentationOptions":["sound","banner","list"]}}}

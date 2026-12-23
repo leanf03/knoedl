@@ -1,0 +1,5 @@
+node_modules
+www
+build
+out
+.DS_Store
